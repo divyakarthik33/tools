@@ -1,0 +1,198 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>ElastiCache Reserved Node Capacity Calculator</title>
+</head>
+<body>
+
+<h2>ElastiCache Reserved Node Capacity Calculator</h2>
+
+<p>
+  Engine:
+  <select id="engine">
+    <option value="redis">Redis OSS / Memcached</option>
+    <option value="valkey">Valkey</option>
+  </select>
+</p>
+
+<hr>
+
+<h3>Reservations</h3>
+<button onclick="addReservation()">Add reservation</button>
+
+<table border="1" cellpadding="6" style="margin-top:10px; border-collapse:collapse;">
+  <thead>
+    <tr>
+      <th>Node size</th>
+      <th>Quantity</th>
+      <th></th>
+    </tr>
+  </thead>
+  <tbody id="reservations"></tbody>
+</table>
+
+<hr>
+
+<h3>Clusters</h3>
+<button onclick="addCluster()">Add cluster</button>
+
+<table border="1" cellpadding="6" style="margin-top:10px; border-collapse:collapse;">
+  <thead>
+    <tr>
+      <th>Name</th>
+      <th>Node size</th>
+      <th>Node count</th>
+      <th></th>
+    </tr>
+  </thead>
+  <tbody id="clusters"></tbody>
+</table>
+
+<hr>
+
+<h3>Results</h3>
+<p>Reserved normalized units: <b id="reservedOut">0</b></p>
+<p>Used normalized units: <b id="usedOut">0</b></p>
+<p>Free / shortfall: <b id="freeOut">0</b></p>
+
+<script>
+const UNITS = {
+  redis: {
+    micro: 0.5, small: 1, medium: 2, large: 4, xlarge: 8,
+    "2xlarge": 16, "4xlarge": 32, "6xlarge": 48, "8xlarge": 64,
+    "10xlarge": 80, "12xlarge": 96, "16xlarge": 128, "24xlarge": 192
+  },
+  valkey: {
+    micro: 0.4, small: 0.8, medium: 1.6, large: 3.2, xlarge: 6.4,
+    "2xlarge": 12.8, "4xlarge": 25.6, "6xlarge": 38.4, "8xlarge": 51.2,
+    "10xlarge": 64, "12xlarge": 76.8, "16xlarge": 102.4, "24xlarge": 153.6
+  }
+};
+
+const SIZES = [
+  "micro","small","medium","large","xlarge","2xlarge",
+  "4xlarge","6xlarge","8xlarge","10xlarge",
+  "12xlarge","16xlarge","24xlarge"
+];
+
+function sizeSelect(value) {
+  const s = document.createElement("select");
+  for (const size of SIZES) {
+    const o = document.createElement("option");
+    o.value = size;
+    o.textContent = size;
+    s.appendChild(o);
+  }
+  s.value = value;
+  s.onchange = recalc;
+  return s;
+}
+
+function addReservation(size="large", qty=0) {
+  const tr = document.createElement("tr");
+
+  const tdSize = document.createElement("td");
+  tdSize.appendChild(sizeSelect(size));
+
+  const tdQty = document.createElement("td");
+  const q = document.createElement("input");
+  q.type = "number";
+  q.min = "0";
+  q.value = qty;
+  q.oninput = recalc;
+  tdQty.appendChild(q);
+
+  const tdDel = document.createElement("td");
+  const b = document.createElement("button");
+  b.textContent = "Remove";
+  b.onclick = () => { tr.remove(); recalc(); };
+  tdDel.appendChild(b);
+
+  tr.appendChild(tdSize);
+  tr.appendChild(tdQty);
+  tr.appendChild(tdDel);
+
+  document.getElementById("reservations").appendChild(tr);
+  recalc();
+}
+
+function addCluster(name="", size="4xlarge", count=1) {
+  const tr = document.createElement("tr");
+
+  const tdName = document.createElement("td");
+  const n = document.createElement("input");
+  n.value = name;
+  n.placeholder = "cluster name";
+  n.oninput = recalc;
+  tdName.appendChild(n);
+
+  const tdSize = document.createElement("td");
+  tdSize.appendChild(sizeSelect(size));
+
+  const tdCount = document.createElement("td");
+  const c = document.createElement("input");
+  c.type = "number";
+  c.min = "0";
+  c.value = count;
+  c.oninput = recalc;
+  tdCount.appendChild(c);
+
+  const tdDel = document.createElement("td");
+  const b = document.createElement("button");
+  b.textContent = "Remove";
+  b.onclick = () => { tr.remove(); recalc(); };
+  tdDel.appendChild(b);
+
+  tr.appendChild(tdName);
+  tr.appendChild(tdSize);
+  tr.appendChild(tdCount);
+  tr.appendChild(tdDel);
+
+  document.getElementById("clusters").appendChild(tr);
+  recalc();
+}
+
+function recalc() {
+  const engine = document.getElementById("engine").value;
+  const table = UNITS[engine];
+
+  let reserved = 0;
+  for (const tr of document.querySelectorAll("#reservations tr")) {
+    const size = tr.children[0].querySelector("select").value;
+    const qty = Number(tr.children[1].querySelector("input").value || 0);
+    reserved += qty * (table[size] || 0);
+  }
+
+  let used = 0;
+  for (const tr of document.querySelectorAll("#clusters tr")) {
+    const size = tr.children[1].querySelector("select").value;
+    const count = Number(tr.children[2].querySelector("input").value || 0);
+    used += count * (table[size] || 0);
+  }
+
+    document.getElementById("reservedOut").textContent = reserved;
+    document.getElementById("usedOut").textContent = used;
+
+    const free = reserved - used;
+    const freeEl = document.getElementById("freeOut");
+    freeEl.textContent = free;
+
+    if (free < 0) {
+    freeEl.style.color = "red";
+    } else {
+    freeEl.style.color = "green";
+    }
+
+}
+
+document.getElementById("engine").onchange = recalc;
+
+// Seed with your real data (can delete later)
+addReservation("large", 128);
+addCluster("my-small-redis-cluster", "4xlarge", 4);
+addCluster("my-large-redis-cluster", "24xlarge", 2);
+</script>
+
+</body>
+</html>
